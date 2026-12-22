@@ -2,12 +2,12 @@
 # Builds and deploys token, vault and escrow to testnet, funds the yield
 # reserve and writes web/src/contracts/testnet.json.
 #
-#   SOURCE=<stellar-cli identity>   account that deploys (default: csb-admin)
+#   SOURCE=<stellar-cli identity>   account that deploys (default: twindoor-admin)
 #   MIN_WINDOW=<seconds>            shortest deadline allowed (default: 60)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SOURCE="${SOURCE:-csb-admin}"
+SOURCE="${SOURCE:-twindoor-admin}"
 MIN_WINDOW="${MIN_WINDOW:-60}"
 RPC_URL="https://soroban-testnet.stellar.org"
 PASSPHRASE="Test SDF Network ; September 2015"

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Category, Status, type Agreement } from '../contracts/escrow'
+import type { Labels } from './storage'
 import { createEvidence, hashEvidence, toHex, type Evidence } from './evidence'
 import {
   exportEvidence,
@@ -23,6 +24,7 @@ vi.mock('./evidenceStore', async () => {
   }
 })
 
+const LABELS: Labels = { property: 'Apartment 4B', names: { landlord: 'Ana', tenant: 'Bruno' } }
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>'
 const photo = (name = 'wall.svg', type = 'image/svg+xml') => new File([SVG], name, { type })
 const make = (note = 'Two holes', files = [photo()]) => createEvidence('entry', { files, note })
@@ -71,7 +73,7 @@ const put = async (evidence: Evidence) => store.set(await hexOf(evidence), evide
 
 /** A package with one field changed by whoever sent it. */
 async function tampered(change: (content: any) => void): Promise<Blob> {
-  const content = JSON.parse(await (await packEvidence([await make()])).text())
+  const content = JSON.parse(await (await packEvidence([await make()], LABELS)).text())
   change(content)
   return new Blob([JSON.stringify(content)])
 }
@@ -84,21 +86,21 @@ describe('evidence package', () => {
     const agreement = await agreementWith(entry, claim)
     await put(entry)
     await put(claim)
-    const file = await exportEvidence(agreement)
+    const file = await exportEvidence(agreement, LABELS)
 
     store.clear()
-    expect(await importEvidence(agreement, file!)).toEqual({ added: 2, refused: 0 })
+    expect(await importEvidence(agreement, file!)).toEqual({ added: 2, refused: 0, labels: LABELS })
     const received = store.get(await hexOf(entry)) as Evidence
     expect(received.note).toBe('Two holes')
     expect(await received.files[0]!.blob.text()).toBe(SVG)
     expect(received.files[0]!.blob.type).toBe('image/svg+xml')
     // A second time there is nothing new, and nothing is replaced.
-    expect(await importEvidence(agreement, file!)).toEqual({ added: 0, refused: 0 })
+    expect(await importEvidence(agreement, file!)).toEqual({ added: 0, refused: 0, labels: LABELS })
     expect(store.get(await hexOf(entry))).toBe(received)
   })
 
   it('exports nothing when this browser has nothing', async () => {
-    expect(await exportEvidence(await agreementWith(await make()))).toBeNull()
+    expect(await exportEvidence(await agreementWith(await make()), LABELS)).toBeNull()
   })
 
   it.each([
@@ -108,11 +110,11 @@ describe('evidence package', () => {
     ['kind', (c: any) => (c.evidences[0].kind = 'claim')],
   ])('refuses a changed %s', async (_, change) => {
     const entry = await make()
-    const content = JSON.parse(await (await packEvidence([entry])).text())
+    const content = JSON.parse(await (await packEvidence([entry], LABELS)).text())
     change(content)
     const file = new Blob([JSON.stringify(content)])
     const outcome = await importEvidence(await agreementWith(entry), file)
-    expect(outcome).toEqual({ added: 0, refused: 1 })
+    expect(outcome).toEqual({ added: 0, refused: 1, labels: null })
     expect(store.size).toBe(0)
   })
 
@@ -152,11 +154,28 @@ describe('evidence package', () => {
 
   it('exports names and types that the other side accepts', async () => {
     const entry = await make('', [photo('a/b\\c.html', 'text/html')])
-    const [received] = await unpackEvidence(await packEvidence([entry]))
+    const {
+      evidences: [received],
+    } = await unpackEvidence(await packEvidence([entry], LABELS))
     expect(received!.files[0]).toMatchObject({
       name: 'a_b_c.html',
       type: 'application/octet-stream',
     })
     expect(await hexOf(received!)).toBe(await hexOf(entry))
+  })
+
+  it('takes names as plain, short text and never as a claim to be a sample', async () => {
+    const file = await tampered((c) => {
+      c.labels = {
+        property: `Flat \u202e1/2${'x'.repeat(200)}`,
+        names: { landlord: ' Ana ', tenant: 7, judge: 'Zed' },
+        sample: true,
+      }
+    })
+    const { labels } = await unpackEvidence(file)
+    expect(labels.property).toMatch(/^Flat 1\/2x+$/)
+    expect(labels.property).toHaveLength(60)
+    expect(labels.names).toEqual({ landlord: 'Ana' })
+    expect(labels.sample).toBeUndefined()
   })
 })

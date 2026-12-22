@@ -34,6 +34,11 @@ export interface Draft {
 
 export const isEmpty = (draft: Draft) => draft.files.length === 0 && draft.note.trim() === ''
 
+/** Leaves room for the text encoding inside the 40 MB file people send each other. */
+const MAX_FILES_BYTES = 25 * 1024 * 1024
+export const tooBig = ({ files }: Draft) =>
+  files.reduce((size, file) => size + file.size, 0) > MAX_FILES_BYTES
+
 export function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }

@@ -1,47 +1,47 @@
-# Caução Clara
+# Twindoor
 
-**A rental deposit both sides can see, from move-in to move-out.**
+**The rental deposit neither side holds alone.**
 
-**Live demo: <https://bahiandev.github.io/caucao-clara/>** (Stellar testnet, no wallet needed)
+**Try it: <https://bahiandev.github.io/twindoor/>** (Stellar testnet, no wallet needed)
 
-In Brazil, a tenant who rents directly from an owner usually hands over up to three months' rent and hopes to get it back. The landlord holds the money, inspects the property alone and decides what to deduct.
+![Twindoor home page: a rental deposit neither side holds alone](docs/landing.png)
 
-Caução Clara keeps that deposit in a Stellar smart contract that neither side can move alone. There is no deduction without the tenant's agreement, or without the decision of a third party both of them accepted beforehand. If someone goes silent, a deadline releases the money.
+When someone rents a home directly from its owner in Brazil, they usually hand over up to three months' rent and hope to get it back. The landlord holds the money, inspects the home alone and decides what to deduct.
 
-It is for tenants and individual owners in Brazil who rent without an agency.
+Twindoor keeps that deposit in a Stellar smart contract. There is no deduction without the tenant's agreement, or without the decision of a third party both of them accepted beforehand. Only the contested amount waits. If someone goes silent, a deadline settles where the money goes.
 
-> **Resumo em português:** a caução do aluguel fica em um contrato inteligente na rede de testes da Stellar. O proprietário lista os descontos com prova, o inquilino responde item por item, e só o valor contestado fica retido até a decisão do terceiro indicado. Todo o rendimento (simulado) é do inquilino. Para rodar: `npm start`.
+It is for tenants and individual owners who rent without an agency, starting with Brazil.
 
 ## How to run
 
-You need Node.js 22.12 or newer. No wallet, key, Rust or environment variable is required: the app talks to contracts already deployed on testnet and creates three throwaway test accounts in your browser.
+You need Node.js 22.12 or newer. No wallet, key, Rust or environment variable is required: the app talks to contracts already deployed on testnet and opens throwaway test accounts in your browser.
 
 ```sh
 npm start
 ```
 
-Then open the address it prints, prepare the demo and follow the next action shown on screen. You switch between landlord, tenant and third party with one click.
+Open the address it prints and choose **Try a sample lease**. Setup takes about 10 seconds, and each step offers to continue as the next person. Short on time? **Skip to a move-out dispute** pays the deposit and ends the lease for you, on testnet, in about 25 seconds.
 
-### The demo story
+### What the sample shows
 
-1. The landlord creates an agreement: rent of R$ 1,500, deposit of R$ 4,500.
-2. The tenant signs the entry inspection and deposits, in one transaction. Simulated yield starts.
-3. Both sides end the lease, and each records an exit inspection.
-4. The landlord claims R$ 1,200 for painting and R$ 300 for a tap. The other R$ 3,000 and all the yield return to the tenant immediately.
-5. The tenant accepts the R$ 300 and only R$ 200 of the painting, attaching counter-evidence. The landlord receives R$ 500.
-6. The third party keeps the painting at R$ 200, and the last R$ 1,000 returns to the tenant.
+1. Ana, the landlord, has published an agreement for Apartment 4B: rent of R$ 1,500, deposit of R$ 4,500.
+2. Bruno, the tenant, checks the move-in photos and pays, in one transaction. Simulated earnings start.
+3. Both end the lease. Ana returns everything, or requests deductions with photos.
+4. Whatever Ana does not request goes back to Bruno immediately, with all the earnings.
+5. Bruno accepts all, part or none of each deduction. What he accepts is paid to Ana at once.
+6. Carla, the third party both accepted, decides only the amount still contested.
 
-Final result: R$ 4,000 plus the yield for the tenant, R$ 500 for the landlord.
+<img src="docs/answer.png" alt="Bruno answers a deduction, with the move-in and move-out photos side by side" width="300">
 
-### Two people, two devices
+### Your own lease, on separate devices
 
-One browser can play all three roles, but it does not have to:
+**Start a lease** opens an empty form. One browser can hold all three people, or each can use their own device:
 
-1. The tenant opens the app, prepares their account and sends the landlord an invite link.
-2. The landlord opens it, creates the agreement and sends back its link.
-3. Each side sees the other roles as view only. Photos and notes travel in a package that one side exports and the other imports. The app recalculates each hash and refuses anything that does not match the ledger.
+1. The landlord sends the tenant and the third party an invitation link.
+2. Each of them opens it and sends back a reply link with their test account.
+3. The landlord publishes the agreement and sends its link with a photo file. The app recalculates the hash of every photo and note, and refuses a file that does not match the ledger. The tenant cannot pay before seeing the move-in photos.
 
-To try it on one computer, use two browsers. Between different devices, use the [live demo](https://bahiandev.github.io/caucao-clara/): browsers only allow hashing on pages served over HTTPS. `npm --prefix web run build` produces a static site in `web/dist` that any static host can serve.
+Between devices, use the hosted version: browsers only allow hashing on pages served over HTTPS or from localhost. `npm --prefix web run build` produces a static site in `web/dist` that any static host can serve.
 
 ## On testnet
 
@@ -79,22 +79,22 @@ Testnet archives idle contracts and is reset from time to time. If the app repor
 - **The third party has narrow powers:** they choose a value between what the tenant accepted and what the landlord claimed. They cannot touch the yield or pay anyone else.
 - **Silence never locks the money:** once a deadline passes, anyone can apply the outcome below.
 
-| Who goes silent | Window in the "real" preset | Outcome |
+| Who goes silent | Default window | Outcome |
 |---|---|---|
 | Landlord proposes nothing | 10 days | Everything returns to the tenant |
 | Tenant does not answer | 10 days | Every item goes to the third party; silence is not consent |
 | Third party does not decide | 15 days | The contested amount returns to the tenant |
 
-The demo preset uses windows of minutes. Both are parameters stored in each agreement and shown before anyone signs.
+The sample lease uses windows of 3 minutes. Windows are stored in each agreement and shown before anyone signs.
 
 ## Privacy
 
-Only addresses, amounts, dates, a closed list of categories and salted SHA-256 hashes reach the ledger. Names, documents, property addresses, photos and free text never do. Files stay in your browser unless you export them, and you can check that one still matches its recorded hash. A matching hash proves that the content of a file has not changed, not that what it shows is true. File names are not covered by the hash.
+Only addresses, amounts, dates, a closed list of categories and salted SHA-256 hashes reach the ledger. Names, documents, property addresses, photos and free text never do. Names and photos stay in your browser unless you send them, and you can check that one still matches its recorded hash. A matching hash proves that the content of a file has not changed, not that what it shows is true. File names are not covered by the hash.
 
 ## Architecture
 
 ```text
-web/                    React app; signs with the demo accounts
+web/                    React app; signs with the test accounts
   src/contracts/        TypeScript clients generated from the WASM, plus testnet addresses
 contracts/escrow/       agreements, claims, deadlines and payouts
 contracts/vault/        simulated yield, behind a small replaceable interface
@@ -119,8 +119,8 @@ Contracts need Rust 1.91 or newer, the `wasm32v1-none` target and Stellar CLI 30
 - **Yield is simulated.** The vault pays a fixed 6% a year from a pre-funded reserve. If the reserve runs out, the principal is still returned in full.
 - **The clock is accelerated.** One real second counts as one day of yield, up to 365 days per deposit.
 - **tBRL has no value.** It stands in for a Brazilian real stablecoin; anyone can mint it. We have not confirmed one ready for production on Stellar.
-- **Demo accounts instead of wallets.** The throwaway test keys are kept in `localStorage`, and there is no wallet connection.
-- **Evidence moves by hand.** Files stay in the browser that added them until someone exports a package and sends it, through whatever channel they choose. The sample photos are drawings.
+- **Test accounts instead of wallets.** The throwaway test keys are kept in `localStorage`, and there is no wallet connection.
+- **Evidence moves by hand.** Files stay in the browser that added them until someone sends the photo file, through whatever channel they choose. The sample photos are drawings, and its people are fictional.
 - **The history lists only transactions sent from that browser.** The explorer link shows all of them.
 - **The third party is one person** suggested by the landlord and accepted by the tenant. They cannot be replaced, and collusion is a real risk.
 - **Leases cannot be extended.** After the end date either side can start the closing.
@@ -139,7 +139,7 @@ We are not the first to put rental deposits on Stellar:
 - **LeaseFlow** combines streaming rent with a deposit.
 - **Trustless Work** offers general-purpose escrow with a dispute resolver.
 
-Caução Clara focuses on what happens at move-out in Brazil: a cap of three rents, yield reserved for the tenant, answers item by item, immediate release of undisputed money, and a defined outcome for every kind of silence. The closing flow is inspired by the United Kingdom's tenancy deposit schemes.
+Twindoor focuses on what happens at move-out in Brazil: a cap of three rents, yield reserved for the tenant, answers item by item, immediate release of undisputed money, and a defined outcome for every kind of silence. The closing flow is inspired by the United Kingdom's tenancy deposit schemes.
 
 ## License
 

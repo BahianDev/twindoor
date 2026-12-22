@@ -1,16 +1,14 @@
-import { useEffect, useId, useState, type ChangeEvent } from 'react'
-import { useApp } from '../app/context'
-import { useEvidence } from '../app/hooks'
-import type { Item } from '../contracts/escrow'
-import {
-  findMatchingFile,
-  MAX_NOTE,
-  toHex,
-  type Draft,
-  type EvidenceKind,
-} from '../lib/evidence'
+import { useEffect, useId, useRef, useState } from 'react'
+import { takeFiles } from '../app/forms'
+import { useEvidence, useMissing, useTask } from '../app/hooks'
+import type { Agreement } from '../contracts/escrow'
+import { MAX_NOTE, type Draft, type Evidence } from '../lib/evidence'
+import { importEvidence, onChainHashes, type Imported } from '../lib/evidencePackage'
+import { labelsOf, saveLabels } from '../lib/storage'
+import { Button, ErrorNote } from './ui'
 
-function Thumbnail({ blob, name }: { blob: Blob; name: string }) {
+/** Only ever inside <img>, where an SVG from someone else cannot run anything. */
+function Photo({ blob, name }: { blob: Blob; name: string }) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     if (!blob.type.startsWith('image/')) return
@@ -23,42 +21,47 @@ function Thumbnail({ blob, name }: { blob: Blob; name: string }) {
       setUrl(null)
     }
   }, [blob])
-  return url ? <img src={url} alt={name} /> : <span className="doc" />
-}
-
-/** Reads the chosen files and clears the input, so the same file can be chosen again. */
-function takeFiles(event: ChangeEvent<HTMLInputElement>): File[] {
-  const files = Array.from(event.target.files ?? [])
-  event.target.value = ''
-  return files
+  if (!url) return <span className="doc">{name}</span>
+  // Some browsers cannot show the format, such as HEIC outside Safari.
+  return <img src={url} alt={name} onError={() => setUrl(null)} />
 }
 
 export function EvidencePicker({
   label,
+  hint,
+  noteLabel = 'Note (optional)',
   draft,
   onChange,
   error,
+  reuse = [],
 }: {
   label: string
+  hint?: string
+  noteLabel?: string
   draft: Draft
   onChange: (draft: Draft) => void
   error?: string | null
+  /** Photos this person added elsewhere in the agreement. */
+  reuse?: File[]
 }) {
-  const { t } = useApp()
   const id = useId()
+  const spare = reuse.filter(
+    (file) => !draft.files.some(({ name, size }) => name === file.name && size === file.size),
+  )
+  const add = (files: File[]) => onChange({ ...draft, files: [...draft.files, ...files] })
   return (
-    <fieldset className="evidence-picker" aria-describedby={error ? `${id}-error` : undefined}>
+    <fieldset className="picker" aria-describedby={`${id}-error`}>
       <legend>{label}</legend>
+      {hint && <p className="hint">{hint}</p>}
       {draft.files.length > 0 && (
-        <ul className="files">
+        <ul className="thumbs">
           {draft.files.map((file, index) => (
             <li key={`${file.name}-${index}`}>
-              <Thumbnail blob={file} name={file.name} />
-              <span className="file-name">{file.name}</span>
+              <Photo blob={file} name={file.name} />
               <button
                 type="button"
                 className="remove"
-                aria-label={t.evidence.removeFile(file.name)}
+                aria-label={`Remove ${file.name}`}
                 onClick={() =>
                   onChange({ ...draft, files: draft.files.filter((_, other) => other !== index) })
                 }
@@ -69,20 +72,24 @@ export function EvidencePicker({
           ))}
         </ul>
       )}
-      <label className="file-button">
+      <label className="button button-secondary file-button">
         <input
           type="file"
           multiple
+          accept="image/*,application/pdf"
           className="visually-hidden"
-          onChange={(event) => {
-            const added = takeFiles(event)
-            onChange({ ...draft, files: [...draft.files, ...added] })
-          }}
+          data-invalid={Boolean(error)}
+          onChange={(event) => add(takeFiles(event))}
         />
-        {t.evidence.addFiles}
+        {draft.files.length > 0 ? 'Add more photos' : 'Add photos'}
       </label>
+      {spare.length > 0 && (
+        <Button variant="quiet" onClick={() => add(spare)}>
+          {spare.length === 1 ? 'Use my move-out photo' : `Use my ${spare.length} move-out photos`}
+        </Button>
+      )}
       <div className="field">
-        <label htmlFor={`${id}-note`}>{t.evidence.note}</label>
+        <label htmlFor={`${id}-note`}>{noteLabel}</label>
         <textarea
           id={`${id}-note`}
           rows={2}
@@ -91,107 +98,228 @@ export function EvidencePicker({
           onChange={(event) => onChange({ ...draft, note: event.target.value })}
         />
       </div>
-      {error && (
-        <p id={`${id}-error`} className="field-error">
-          {error}
-        </p>
-      )}
+      <p id={`${id}-error`} className="field-error">
+        {error}
+      </p>
     </fieldset>
   )
 }
 
-type Check = { ok: boolean; text: string }
+export function EvidenceBody({ evidence }: { evidence: Evidence | null | undefined }) {
+  if (evidence === undefined) return null
+  if (evidence === null) return <p className="hint">Not on this device yet.</p>
+  return (
+    <>
+      {evidence.files.length > 0 && (
+        <ul className="thumbs">
+          {evidence.files.map((file, index) => (
+            <li key={`${index}-${file.sha256}`}>
+              <Photo blob={file.blob} name={file.name} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {evidence.note && <p className="note">{evidence.note}</p>}
+    </>
+  )
+}
 
-export function EvidenceView({
-  kind,
-  hash,
-  title,
-  caption,
-}: {
-  kind: EvidenceKind
-  hash: Uint8Array
-  title?: string
-  caption?: string
-}) {
-  const { t } = useApp()
-  const { evidence, intact } = useEvidence(hash)
-  const [checked, setChecked] = useState<{ name: string | null } | null>(null)
-  const hex = toHex(hash)
-  const heading = title ?? t.evidence.kinds[kind]
+export interface Shot {
+  title: string
+  /** `null` when that person added nothing. */
+  hash: Uint8Array | null
+}
 
-  const check: Check | null = checked && {
-    ok: checked.name !== null,
-    text: checked.name !== null ? t.evidence.matches(checked.name) : t.evidence.differs,
-  }
+/** One photo large, the others one tap away, and the whole note. */
+function RecordedShot({ title, hash }: { title: string; hash: Uint8Array }) {
+  const { evidence } = useEvidence(hash)
+  const [chosen, setChosen] = useState(0)
+  const files = evidence?.files ?? []
+  const cover = files[chosen] ?? files[0]
+  return (
+    <figure className="shot">
+      {/* Keeps the place of the photo, so nothing below jumps when it arrives. */}
+      {evidence === undefined && <span className="shot-loading" />}
+      {cover && <Photo key={cover.sha256} blob={cover.blob} name={cover.name} />}
+      <figcaption>
+        <strong>{title}</strong>
+        {evidence === null && <span className="hint">Not on this device yet.</span>}
+        {evidence?.note && <span className="note">{evidence.note}</span>}
+      </figcaption>
+      {files.length > 1 && (
+        <ul className="shot-others">
+          {files.map((file, index) => (
+            <li key={`${index}-${file.sha256}`}>
+              <button
+                type="button"
+                aria-label={`Show photo ${index + 1} of ${files.length}`}
+                aria-pressed={file === cover}
+                onClick={() => setChosen(index)}
+              >
+                <Photo blob={file.blob} name={file.name} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </figure>
+  )
+}
 
+function LargeShot({ title, hash }: { title: string; hash: Uint8Array }) {
+  const { evidence } = useEvidence(hash)
+  return (
+    <section className="shot-large">
+      <h2>{title}</h2>
+      <EvidenceBody evidence={evidence} />
+    </section>
+  )
+}
+
+/** Before and after, with everything written about them, and one button to see the photos larger. */
+export function Compare({ shots }: { shots: Shot[] }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [open, setOpen] = useState(false)
   return (
     <div className="evidence">
-      <h4>{heading}</h4>
-      {caption && <p className="hint">{caption}</p>}
-      {evidence === null && <p className="hint">{t.evidence.elsewhere}</p>}
-      {evidence && (
-        <>
-          {evidence.files.length > 0 && (
-            <ul className="files">
-              {evidence.files.map((file) => (
-                <li key={file.sha256}>
-                  <Thumbnail blob={file.blob} name={file.name} />
-                  <span className="file-name">{file.name}</span>
-                </li>
-              ))}
-            </ul>
+      <div className={shots.length === 2 ? 'compare compare-pair' : 'compare'}>
+        {shots.map(({ title, hash }, index) =>
+          hash ? (
+            <RecordedShot key={index} title={title} hash={hash} />
+          ) : (
+            <figure key={index} className="shot">
+              <figcaption>
+                <strong>{title}</strong>
+                <span className="hint">Nothing added.</span>
+              </figcaption>
+            </figure>
+          ),
+        )}
+      </div>
+      {/* The stylesheet hides it while there are only notes, which are never cut short. */}
+      <Button
+        variant="quiet"
+        className="see-larger"
+        onClick={() => {
+          setOpen(true)
+          dialog.current?.showModal()
+        }}
+      >
+        See photos larger
+      </Button>
+      <dialog
+        ref={dialog}
+        className="dialog dialog-wide"
+        aria-label="Photos and notes"
+        onClose={() => setOpen(false)}
+      >
+        {open &&
+          shots.map(
+            ({ title, hash }, index) => hash && <LargeShot key={index} title={title} hash={hash} />,
           )}
-          {evidence.note && <p className="note">{evidence.note}</p>}
-          <p className={intact === false ? 'verdict verdict-bad' : 'verdict verdict-ok'}>
-            {intact === null ? '' : intact ? t.evidence.intact : t.evidence.broken}
-          </p>
-          {evidence.files.length > 0 && (
-            <label className="file-button file-button-small">
-              <input
-                type="file"
-                className="visually-hidden"
-                aria-label={t.evidence.verifyAria(heading)}
-                onChange={(event) => {
-                  const [file] = takeFiles(event)
-                  if (file) void findMatchingFile(evidence, file).then((name) => setChecked({ name }))
-                }}
-              />
-              {t.evidence.verify}
-            </label>
-          )}
-          <p role="status" className={check?.ok ? 'verdict verdict-ok' : 'verdict verdict-bad'}>
-            {check?.text}
-          </p>
-        </>
-      )}
-      <code title={hex}>
-        {hex.slice(0, 8)}…{hex.slice(-8)}
-      </code>
+        {/* Not a form of its own: this sits inside the form that asks for the answer. */}
+        <Button onClick={() => dialog.current?.close()}>Close</Button>
+      </dialog>
     </div>
   )
 }
 
-export function MissingEvidence({ title, text }: { title: string; text: string }) {
+function importedText({ added, refused }: Imported): string {
+  if (refused > 0 && added === 0) {
+    return 'Nothing was added. What is in this file does not match what was agreed, so it was changed or belongs to another agreement.'
+  }
+  if (refused > 0) {
+    return 'Part of this file was refused, because it does not match what was agreed. The rest was added.'
+  }
+  return added > 0
+    ? 'Added. Everything matches what was agreed.'
+    : 'This device already had everything in this file.'
+}
+
+/** Adds the file that someone else in the agreement sent, after checking it. */
+export function AddPhotoFile({
+  id,
+  agreement,
+  onLabels,
+  complete = false,
+}: {
+  id: number
+  agreement: Agreement
+  onLabels: () => void
+  /** Nothing is missing anymore, so only the result is left to read. */
+  complete?: boolean
+}) {
+  const { busy, error, run } = useTask()
+  const [imported, setImported] = useState<Imported | null>(null)
+
+  const receive = (file: File) =>
+    void run(async () => {
+      setImported(null)
+      const result = await importEvidence(agreement, file)
+      setImported(result)
+      const known = labelsOf(id)
+      // Names someone sent never replace the ones already here.
+      if (result.labels && !known.property && Object.keys(known.names).length === 0) {
+        saveLabels(id, result.labels)
+        onLabels()
+      }
+    })
+
+  const bad = imported !== null && imported.refused > 0
   return (
-    <div className="evidence evidence-missing">
-      <h4>{title}</h4>
-      <p>{text}</p>
+    <div className="add-file">
+      <label className="button button-secondary file-button" hidden={complete}>
+        <input
+          type="file"
+          accept=".json,.txt,application/json,text/plain"
+          className="visually-hidden"
+          disabled={busy}
+          onChange={(event) => {
+            const [file] = takeFiles(event)
+            if (file) receive(file)
+          }}
+        />
+        Add the photo file
+      </label>
+      <p role="status" className={bad ? 'field-error' : 'hint'}>
+        {imported && importedText(imported)}
+      </p>
+      <ErrorNote error={error} />
     </div>
   )
 }
 
-/** Both sides of one deduction, next to each other. */
-export function ItemEvidence({ item, answered }: { item: Item; answered: boolean }) {
-  const { t } = useApp()
+/** Appears only while something recorded in the agreement is missing on this device. */
+export function MissingPhotos({
+  id,
+  agreement,
+  from,
+  onLabels,
+}: {
+  id: number
+  agreement: Agreement
+  from: string
+  onLabels: () => void
+}) {
+  const missing = useMissing(onChainHashes(agreement))
+  const [everMissing, setEverMissing] = useState(false)
+  if (missing && !everMissing) setEverMissing(true)
+  // Stays once shown, so that the result of adding the file can be read.
+  if (!missing && !everMissing) return null
   return (
-    <div className="evidence-row">
-      <EvidenceView kind="claim" hash={item.evidence} title={t.items.evidence} />
-      {item.counter_evidence && (
-        <EvidenceView kind="counter" hash={item.counter_evidence} title={t.items.counter} />
-      )}
-      {!item.counter_evidence && answered && (
-        <MissingEvidence title={t.items.counter} text={t.items.noCounter} />
-      )}
+    <div className={missing ? 'notice' : 'notice notice-good'}>
+      {missing ? (
+        <p>
+          <strong>The photos and notes are not on this device yet.</strong> Add the photo file you got
+          from {from}.
+        </p>
+      ) : null}
+      <AddPhotoFile
+        id={id}
+        agreement={agreement}
+        onLabels={onLabels}
+        complete={missing === 0}
+      />
     </div>
   )
 }

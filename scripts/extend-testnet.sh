@@ -27,11 +27,11 @@ extend() {
   echo "$name is alive for ${DAYS_ALIVE:-14} days"
 }
 
-extend escrow "${ESCROW_PAYER:-csb-inquilino}" &
+extend escrow "${ESCROW_PAYER:-twindoor-tenant}" &
 escrow=$!
-extend token "${TOKEN_PAYER:-csb-proprietario}" &
+extend token "${TOKEN_PAYER:-twindoor-landlord}" &
 token=$!
-extend vault "${VAULT_PAYER:-csb-admin}" &
+extend vault "${VAULT_PAYER:-twindoor-admin}" &
 vault=$!
 
 status=0

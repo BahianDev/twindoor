@@ -9,10 +9,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-ADMIN="${ADMIN:-csb-admin}"
-LANDLORD="${LANDLORD:-csb-proprietario}"
-TENANT="${TENANT:-csb-inquilino}"
-RESOLVER="${RESOLVER:-csb-terceiro}"
+ADMIN="${ADMIN:-twindoor-admin}"
+LANDLORD="${LANDLORD:-twindoor-landlord}"
+TENANT="${TENANT:-twindoor-tenant}"
+RESOLVER="${RESOLVER:-twindoor-resolver}"
 CONFIG="web/src/contracts/testnet.json"
 UNIT=10000000
 

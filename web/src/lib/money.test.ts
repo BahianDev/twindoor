@@ -22,19 +22,20 @@ describe('parseMoney', () => {
 })
 
 describe('formatAmount', () => {
-  it('follows each language', () => {
-    expect(formatAmount(1_234_567n * UNIT, 'pt')).toBe('1.234.567,00')
-    expect(formatAmount(1_234_567n * UNIT, 'en')).toBe('1,234,567.00')
-    expect(formatMoney(300n * UNIT, 'pt')).toBe('R$\u00a0300,00')
+  it('shows cents only when there are any', () => {
+    expect(formatAmount(1_234_567n * UNIT)).toBe('1,234,567')
+    expect(formatMoney(4500n * UNIT)).toBe('R$\u00a04,500')
+    expect(formatAmount(4507n * UNIT + UNIT / 20n)).toBe('4,507.05')
   })
 
   it('rounds down, never promising more than there is', () => {
-    expect(formatAmount(UNIT - 1n, 'pt')).toBe('0,99')
+    expect(formatAmount(UNIT - 1n)).toBe('0.99')
+    expect(formatAmount(4500n * UNIT + 1n)).toBe('4,500')
   })
 
-  it('survives a round trip through the form in both languages', () => {
-    for (const lang of ['pt', 'en'] as const) {
-      expect(parseMoney(formatAmount(4500n * UNIT, lang))).toBe(4500n * UNIT)
+  it('survives a round trip through the form', () => {
+    for (const value of [4500n * UNIT, 1_234_567n * UNIT + UNIT / 4n]) {
+      expect(parseMoney(formatAmount(value))).toBe(value)
     }
   })
 })

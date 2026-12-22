@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { Error as ContractErrors } from '../contracts/escrow'
-import { en } from '../i18n/en'
-import { pt } from '../i18n/pt'
+import { ERRORS } from '../copy'
 import { AppError, CONTRACT_ERROR_CODES, toAppError } from './errors'
 
 describe('toAppError', () => {
-  it('knows every error of the deployed contract, in both languages', () => {
+  it('knows every error of the deployed contract', () => {
     const names = Object.values(ContractErrors).map(({ message }) => message)
     expect([...CONTRACT_ERROR_CODES].sort()).toEqual([...names].sort())
     for (const code of CONTRACT_ERROR_CODES) {
-      expect(pt.errors[code]).toBeTruthy()
-      expect(en.errors[code]).toBeTruthy()
+      expect(ERRORS[code]).toBeTruthy()
     }
   })
 

@@ -1,4 +1,4 @@
-import { Keypair, rpc } from '@stellar/stellar-sdk'
+import { Keypair, rpc, xdr } from '@stellar/stellar-sdk'
 import { basicNodeSigner, type AssembledTransaction, type Result } from '@stellar/stellar-sdk/contract'
 import {
   Client as EscrowClient,
@@ -15,7 +15,7 @@ import { AppError, toAppError } from './errors'
 
 export const server = new rpc.Server(RPC_URL)
 
-/** Well above the minimum, so a busy testnet does not leave the demo waiting. */
+/** Well above the minimum, so a busy testnet does not leave people waiting. */
 const MAX_FEE = '1000000'
 
 const CONFIRM_INTERVAL_MS = 700
@@ -148,6 +148,21 @@ export const chain = {
     } catch (cause) {
       throw toAppError(cause)
     }
+  },
+
+  /**
+   * When the agreement last changed, in seconds. Read from the ledger that holds
+   * the change, so it fails once the network has dropped that ledger, after about
+   * a week.
+   */
+  changedAt: async (id: number): Promise<number> => {
+    const key = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Agreement'), xdr.ScVal.scvU32(id)])
+    const entry = await server.getContractData(contracts().escrow, key, rpc.Durability.Persistent)
+    const sequence = entry.lastModifiedLedgerSeq
+    if (sequence === undefined) throw new AppError('unknown')
+    const { ledgers } = await server.getLedgers({ startLedger: sequence, pagination: { limit: 1 } })
+    if (ledgers[0]?.sequence !== sequence) throw new AppError('unknown')
+    return Number(ledgers[0].ledgerCloseTime)
   },
 
   mint: async (signer: Keypair, to: string, amount: bigint): Promise<string> =>

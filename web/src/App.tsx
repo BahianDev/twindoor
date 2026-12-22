@@ -1,18 +1,26 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react'
-import { AppContext } from './app/context'
-import { useRoute } from './app/hooks'
-import { Prepare } from './components/Prepare'
-import { Legal } from './components/ui'
-import { en } from './i18n/en'
-import { initialLang, rememberLang, type Lang } from './i18n/lang'
-import { pt } from './i18n/pt'
-import { loadAccounts } from './lib/accounts'
-import type { Role } from './lib/turn'
-import { Agreement } from './screens/Agreement'
-import { Create } from './screens/Create'
-import { Home } from './screens/Home'
+import { Component, lazy, Suspense, useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
+import { useRoute, type Route } from './app/route'
+import { Wordmark } from './components/Logo'
+import { TestNetwork } from './components/TestNetwork'
+import { TAGLINE } from './copy'
+import { knownAgreements, unfinishedLease } from './lib/storage'
+import { Landing } from './screens/Landing'
+import { Legal } from './screens/Legal'
+import { NotFound } from './screens/NotFound'
 
-const MESSAGES = { pt, en }
+/** Everything that talks to the network, so the landing page never downloads the Stellar SDK. */
+const Workspace = lazy(() => import('./Workspace'))
+
+const TITLES: Record<Route['screen'], string> = {
+  home: TAGLINE,
+  about: 'How it works',
+  legal: 'Legal notice',
+  sample: 'Sample lease',
+  new: 'Start a lease',
+  join: 'Join an agreement',
+  agreement: 'Agreement',
+  notFound: 'Page not found',
+}
 
 /** The hash belongs to the router, so move the focus instead of following the link. */
 function skipToContent(event: MouseEvent) {
@@ -20,74 +28,76 @@ function skipToContent(event: MouseEvent) {
   document.getElementById('content')?.focus()
 }
 
+/** Mostly for the case where the second part of the app could not be downloaded. */
+class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  override render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <div className="page page-form" role="alert">
+        <h1>This page could not load</h1>
+        <p>Check your connection and try again. Your agreements are not affected.</p>
+        <button type="button" className="button button-primary" onClick={() => location.reload()}>
+          Reload
+        </button>
+      </div>
+    )
+  }
+}
+
 export default function App() {
   const route = useRoute()
-  const [lang, setLang] = useState(initialLang)
-  const [accounts, setAccounts] = useState(loadAccounts)
-  const [role, setRole] = useState<Role>('landlord')
-  const t = MESSAGES[lang]
+  const { screen } = route
+  const main = useRef<HTMLElement>(null)
+  const shown = useRef(screen)
 
   useEffect(() => {
-    document.documentElement.lang = lang === 'pt' ? 'pt-BR' : 'en'
-    document.title = `Caução Clara · ${t.tagline}`
-    rememberLang(lang)
-  }, [lang, t])
+    document.title = screen === 'home' ? `Twindoor: ${TITLES.home}` : `${TITLES[screen]} | Twindoor`
+    // The page the person arrives at keeps the browser's own focus.
+    if (shown.current !== screen) main.current?.focus({ preventScroll: true })
+    shown.current = screen
+  }, [screen])
 
-  const app = useMemo(
-    () => ({ lang, t, setLang, accounts, setAccounts, role, setRole }),
-    [lang, t, accounts, role],
-  )
-  const showRoles = accounts !== null && route.screen === 'agreement'
-  let copy: Role | 'none' = 'none'
-  if (route.screen === 'create') copy = 'landlord'
-  if (showRoles) copy = role
+  const isNew = knownAgreements().length === 0 && !unfinishedLease()
+  const landing = screen === 'about' || (screen === 'home' && isNew)
+  const needsNetwork = !landing && screen !== 'legal' && screen !== 'notFound'
 
   return (
-    <AppContext value={app}>
+    <>
       <a className="skip" href="#content" onClick={skipToContent}>
-        {t.skipToContent}
+        Skip to content
       </a>
-      <p className="demo-strip">{t.demoStrip}</p>
-      <div className="desk" data-copy={copy}>
-        <header className="top">
-          <a className="brand" href="#/" aria-label={t.homeLink}>
-            Caução Clara
-          </a>
-          <div className="langs" role="group" aria-label={t.language}>
-            {(['pt', 'en'] satisfies Lang[]).map((option) => (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={lang === option}
-                aria-label={option === 'pt' ? 'Português' : 'English'}
-                onClick={() => setLang(option)}
-              >
-                {option.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </header>
+      <header className="top">
+        <a className="brand" href="#/" aria-label="Twindoor, home">
+          <Wordmark />
+        </a>
+        <TestNetwork />
+      </header>
 
-        <main id="content" tabIndex={-1}>
-          {route.screen === 'home' && <Home />}
-          {route.screen === 'create' && accounts && (
-            // Another invitation link starts the form again.
-            <Create key={JSON.stringify(route.invite)} accounts={accounts} invite={route.invite} />
-          )}
-          {route.screen === 'create' && !accounts && (
-            <div className="sheet">
-              <p>{t.notReady}</p>
-              <Prepare />
-              <a href="#/">{t.goHome}</a>
-            </div>
-          )}
-          {route.screen === 'agreement' && <Agreement key={route.id} id={route.id} />}
-        </main>
+      <main id="content" ref={main} tabIndex={-1}>
+        {landing && <Landing />}
+        {screen === 'legal' && <Legal />}
+        {screen === 'notFound' && <NotFound />}
+        {needsNetwork && (
+          <Boundary key={screen}>
+            <Suspense fallback={<p className="page loading" role="status">Loading…</p>}>
+              <Workspace route={route} />
+            </Suspense>
+          </Boundary>
+        )}
+      </main>
 
-        <footer>
-          <Legal />
-        </footer>
-      </div>
-    </AppContext>
+      <footer className="foot">
+        {/* The landing page already says it, in its headline. */}
+        <p>{landing ? 'Runs on the Stellar test network. No real money.' : TAGLINE}</p>
+        <nav aria-label="More">
+          <a href="#/about">How it works</a>
+          <a href="#/legal">Legal notice</a>
+        </nav>
+      </footer>
+    </>
   )
 }

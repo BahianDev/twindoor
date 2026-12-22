@@ -1,5 +1,3 @@
-import type { Lang } from '../i18n/lang'
-
 /** tBRL has 7 decimal places. Amounts are always bigint, never float. */
 export const UNIT = 10_000_000n
 const CENT = UNIT / 100n
@@ -19,17 +17,17 @@ export function parseMoney(text: string): bigint | null {
   return BigInt(whole.replace(/[.,]/g, '')) * UNIT + BigInt(cents) * CENT
 }
 
-/** Rounds down to the cent, so the screen never promises more than is there. */
-export function formatAmount(value: bigint, lang: Lang): string {
-  const [group, point] = lang === 'pt' ? ['.', ','] : [',', '.']
+/** "4,500" or "4,507.39". Rounds down to the cent, so the screen never promises more than is there. */
+export function formatAmount(value: bigint): string {
   const cents = (value < 0n ? -value : value) / CENT
-  const whole = (cents / 100n).toString().replace(/\B(?=(\d{3})+$)/g, group)
+  const whole = (cents / 100n).toString().replace(/\B(?=(\d{3})+$)/g, ',')
+  const rest = cents % 100n
   const sign = value < 0n && cents > 0n ? '-' : ''
-  return `${sign}${whole}${point}${(cents % 100n).toString().padStart(2, '0')}`
+  return `${sign}${whole}${rest > 0n ? `.${rest.toString().padStart(2, '0')}` : ''}`
 }
 
-export function formatMoney(value: bigint, lang: Lang): string {
-  return `R$\u00a0${formatAmount(value, lang)}`
+export function formatMoney(value: bigint): string {
+  return `R$\u00a0${formatAmount(value)}`
 }
 
 export function sum(values: bigint[]): bigint {

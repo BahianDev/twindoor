@@ -8,7 +8,7 @@ import { ROLES, type Role } from './turn'
 
 export type Accounts = Record<Role, Keypair>
 
-const KEY = 'caucao-clara:demo-accounts'
+const KEY = 'twindoor:accounts'
 const FUNDING_ATTEMPTS = 3
 export const TENANT_STARTING_BALANCE = 10_000n * UNIT
 
@@ -50,11 +50,6 @@ export async function accountExists(address: string): Promise<boolean> {
   }
 }
 
-/** False after a testnet reset, which wipes every account and contract. */
-export async function accountsExist(accounts: Accounts): Promise<boolean> {
-  return (await Promise.all(ROLES.map((role) => accountExists(accounts[role].publicKey())))).every(Boolean)
-}
-
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function fund(address: string): Promise<void> {
@@ -73,51 +68,74 @@ async function fund(address: string): Promise<void> {
   throw new AppError('friendbot', cause)
 }
 
-export type SetupStep = 'checking' | 'funding' | 'minting'
+export type SetupStep = 'checking' | 'funding'
 
-/** Safe to run again: it only does what is still missing. */
-export async function prepareDemo(onStep: (step: SetupStep) => void): Promise<Accounts> {
+/** Opens the accounts these roles need. Safe to run again: it only does what is still missing. */
+export async function openAccounts(
+  roles: Role[],
+  onStep: (step: SetupStep) => void,
+): Promise<Accounts> {
   onStep('checking')
   await chain.minWindow()
   const saved = loadAccounts()
   const accounts = saved ?? createAccounts()
 
-  const missing: string[] = []
-  await Promise.all(
-    ROLES.map(async (role) => {
-      const address = accounts[role].publicKey()
-      if (!saved || !(await accountExists(address))) missing.push(address)
-    }),
-  )
-  if (saved && missing.length === ROLES.length) forgetAgreements()
+  const open: Role[] = []
+  if (saved) {
+    await Promise.all(
+      ROLES.map(async (role) => {
+        if (await accountExists(accounts[role].publicKey())) open.push(role)
+      }),
+    )
+    // The test network was reset, which wipes every account and agreement.
+    if (open.length === 0) forgetAgreements()
+  }
 
   onStep('funding')
-  await Promise.all(missing.map(fund))
+  await Promise.all(
+    roles.filter((role) => !open.includes(role)).map((role) => fund(accounts[role].publicKey())),
+  )
 
-  onStep('minting')
-  await topUp(accounts.tenant)
-  await refillVault(accounts.tenant).catch(() => {
-    // Without it the demo still works: deposits are safe, only the yield runs short.
+  return accounts
+}
+
+/** Test money for the tenant, and for the reserve that pays the simulated earnings. */
+export async function giveTestMoney(tenant: Keypair): Promise<void> {
+  await topUp(tenant)
+  await refillVault(tenant).catch(() => {
+    // Deposits are safe without it: only the simulated earnings run short.
   })
+}
+
+export async function prepareAccounts(roles: Role[]): Promise<Accounts> {
+  const accounts = await openAccounts(roles, () => {})
+  if (roles.includes('tenant')) await giveTestMoney(accounts.tenant)
   return accounts
 }
 
 /** The token refuses to mint more than this in one call. */
 const MINT_CAP = 100_000n * UNIT
 
-/** Far more than the simulated yield of any demo agreement. */
+/** Far more than the simulated yield of any one agreement. */
 const MIN_VAULT_RESERVE = 10_000n * UNIT
 
-/** The simulated yield comes from a shared reserve that earlier demos may have used up. */
+/** The simulated yield comes from a shared reserve that earlier agreements may have used up. */
 async function refillVault(signer: Keypair): Promise<void> {
   if (!deployment || (await chain.vaultReserve()) >= MIN_VAULT_RESERVE) return
   await chain.mint(signer, deployment.vault, MINT_CAP)
 }
 
+/** Enough for any deposit a person would type, without minting forever for a mistyped one. */
+const MAX_MINTS = 10
+
 /** Mints worthless test tokens so the tenant can pay a deposit. */
 export async function topUp(tenant: Keypair, needed = TENANT_STARTING_BALANCE): Promise<void> {
-  const balance = await chain.balance(tenant.publicKey())
-  if (balance >= needed) return
-  const missing = needed - balance
-  await chain.mint(tenant, tenant.publicKey(), missing > MINT_CAP ? MINT_CAP : missing)
+  for (let mints = 0; mints <= MAX_MINTS; mints++) {
+    const missing = needed - (await chain.balance(tenant.publicKey()))
+    if (missing <= 0n) return
+    if (mints < MAX_MINTS) {
+      await chain.mint(tenant, tenant.publicKey(), missing > MINT_CAP ? MINT_CAP : missing)
+    }
+  }
+  throw new AppError('lowBalance')
 }

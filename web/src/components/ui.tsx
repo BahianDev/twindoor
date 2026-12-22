@@ -1,135 +1,195 @@
-import { useId, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import { useApp } from '../app/context'
+import {
+  useEffect,
+  useId,
+  useRef,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from 'react'
+import { ERRORS } from '../copy'
 import type { AppError } from '../lib/errors'
 
 export function Button({
   variant = 'primary',
+  className = '',
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'quiet' }) {
-  return <button type="button" {...props} className={`button button-${variant}`} />
+  return <button type="button" {...props} className={`button button-${variant} ${className}`.trim()} />
 }
 
-/** A ruled box of a printed form: small caption, large content. */
-export function Cell({
-  label,
-  children,
-  wide = false,
-}: {
-  label: ReactNode
-  children: ReactNode
-  wide?: boolean
-}) {
+/**
+ * The heading of a step. When a step replaces another one, the focus follows it,
+ * so keyboards and screen readers are never left on a button that is gone.
+ */
+export function StepHeading({ children, level = 2 }: { children: ReactNode; level?: 1 | 2 }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    // Not on arrival: only once the person has done something on the page.
+    if (navigator.userActivation?.hasBeenActive) heading.current?.focus()
+  }, [])
+  const Tag = level === 1 ? 'h1' : 'h2'
   return (
-    <div className={wide ? 'cell cell-wide' : 'cell'}>
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-    </div>
+    <Tag ref={heading} tabIndex={-1} className="step-heading">
+      {children}
+    </Tag>
   )
 }
 
-export function MoneyField({
+export function Field({
   label,
-  value,
-  onChange,
   hint,
   error,
-  disabled,
-}: {
+  prefix,
+  ...input
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'prefix'> & {
   label: string
-  value: string
-  onChange: (value: string) => void
-  hint?: string
+  hint?: ReactNode
   error?: string | null
-  disabled?: boolean
+  prefix?: string
 }) {
   const id = useId()
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <div className="money-input">
-        <span aria-hidden="true">R$</span>
-        <input
-          id={id}
-          inputMode="decimal"
-          autoComplete="off"
-          value={value}
-          disabled={disabled}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error || hint ? `${id}-help` : undefined}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </div>
-      {(error || hint) && (
-        <p id={`${id}-help`} className={error ? 'field-error' : 'hint'}>
-          {error || hint}
+      {hint && (
+        <p id={`${id}-hint`} className="hint">
+          {hint}
         </p>
       )}
+      <div className={prefix ? 'control control-prefix' : 'control'}>
+        {prefix && <span aria-hidden="true">{prefix}</span>}
+        <input
+          id={id}
+          autoComplete="off"
+          aria-invalid={Boolean(error)}
+          aria-describedby={`${hint ? `${id}-hint ` : ''}${id}-error`}
+          {...input}
+        />
+      </div>
+      <p id={`${id}-error`} className="field-error">
+        {error}
+      </p>
     </div>
   )
 }
 
+export function MoneyField({
+  onChange,
+  ...props
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  hint?: ReactNode
+  error?: string | null
+}) {
+  return (
+    <Field
+      {...props}
+      prefix="R$"
+      inputMode="decimal"
+      onChange={(event) => onChange(event.target.value)}
+    />
+  )
+}
+
+/** One question, with its possible answers in full view and none chosen beforehand. */
+export function Choices<T extends string>({
+  legend,
+  options,
+  value,
+  onChange,
+  error,
+}: {
+  legend: ReactNode
+  options: { value: T; label: string; detail?: string }[]
+  value: T | null
+  onChange: (value: T) => void
+  error?: string | null
+}) {
+  const name = useId()
+  return (
+    <fieldset className="choices" aria-describedby={`${name}-error`}>
+      <legend>{legend}</legend>
+      {options.map((option) => (
+        <label key={option.value} className="choice">
+          <input
+            type="radio"
+            name={name}
+            checked={value === option.value}
+            data-invalid={Boolean(error)}
+            onChange={() => onChange(option.value)}
+          />
+          <span>
+            {option.label}
+            {option.detail && <small>{option.detail}</small>}
+          </span>
+        </label>
+      ))}
+      <p id={`${name}-error`} className="field-error">
+        {error}
+      </p>
+    </fieldset>
+  )
+}
+
 export function ErrorNote({ error, onRetry }: { error: AppError | null; onRetry?: () => void }) {
-  const { t } = useApp()
   if (!error) return null
   return (
-    <div className="error-note" role="alert">
-      <p>{t.errors[error.code]}</p>
+    <div className="notice notice-bad" role="alert">
+      <p>{ERRORS[error.code]}</p>
       {onRetry && (
         <Button variant="secondary" onClick={onRetry}>
-          {t.retry}
+          Try again
         </Button>
       )}
     </div>
   )
 }
 
-/** The submit row every step shares: what happens to the money, the button, the outcome. */
+/** The end of every step: the button, why it is unavailable if it is, and what went wrong. */
 export function Submit({
   label,
-  effect,
   busy,
-  sending = busy,
   error,
-  disabled,
+  blocked,
+  wait = 'This takes about 5 seconds.',
 }: {
   label: string
-  effect: string
   busy: boolean
-  /** Whether this form is the one being sent, when several share a task. */
-  sending?: boolean
+  wait?: string
   error: AppError | null
-  disabled?: boolean
+  blocked?: string | null
 }) {
-  const { t } = useApp()
+  const id = useId()
   return (
     <div className="submit">
-      <p className="effect">{effect}</p>
-      <Button type="submit" disabled={busy || disabled}>
-        {label}
-      </Button>
-      <p className="busy" role="status">
-        {sending ? t.busy : ''}
+      <button
+        type="submit"
+        className="button button-primary"
+        disabled={busy || Boolean(blocked)}
+        aria-describedby={blocked ? `${id}-why` : undefined}
+      >
+        {busy ? 'Sending…' : label}
+      </button>
+      {blocked && (
+        <p id={`${id}-why`} className="hint">
+          {blocked}
+        </p>
+      )}
+      <p className="hint" role="status">
+        {busy ? wait : ''}
       </p>
       <ErrorNote error={error} />
     </div>
   )
 }
 
-export function Legal() {
-  const { t } = useApp()
-  return (
-    <div className="legal">
-      <h2>{t.legalTitle}</h2>
-      <p>{t.legal}</p>
-    </div>
-  )
-}
-
 export function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
-  const { t } = useApp()
   return (
     <a href={href} target="_blank" rel="noreferrer">
-      {children} <span className="visually-hidden">{t.history.newTab}</span>
+      {children}
+      <span className="visually-hidden"> (opens in a new tab)</span>
     </a>
   )
 }

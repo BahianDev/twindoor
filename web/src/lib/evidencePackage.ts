@@ -12,15 +12,18 @@ import {
   type EvidenceKind,
 } from './evidence'
 import { loadEvidence, saveEvidence } from './evidenceStore'
+import { cleanLabel, type Labels } from './storage'
+import { ROLES } from './turn'
 
 /*
  * One file with the photos and notes of an agreement, to hand to the other
  * device. Whoever opens it may have received it from anyone, so nothing in it
  * is believed: sizes and shapes are checked, and only evidence whose hash is
  * already on chain is kept. File names and types are outside the hash, so they
- * are restricted here and never used as a path or to open a document.
+ * are restricted here and never used as a path or to open a document. The names
+ * of the home and the people are outside it too: they are only ever shown.
  */
-const FORMAT = 'caucao-clara/evidence'
+const FORMAT = 'twindoor/photos'
 const VERSION = 1
 export const MAX_PACKAGE_BYTES = 40 * 1024 * 1024
 /** Entry, notes, two exits, five claims, five answers and the rationale make 15. */
@@ -73,7 +76,7 @@ function safeName(name: string): string {
   return clean || '_'
 }
 
-export async function packEvidence(evidences: Evidence[]): Promise<Blob> {
+export async function packEvidence(evidences: Evidence[], labels: Labels): Promise<Blob> {
   const size = evidences.flatMap(({ files }) => files).reduce((sum, { blob }) => sum + blob.size, 0)
   const tooMany = evidences.some(({ files }) => files.length > MAX_FILES)
   if (tooMany || size > MAX_PACKAGE_BYTES) throw new AppError('packageTooBig')
@@ -92,9 +95,9 @@ export async function packEvidence(evidences: Evidence[]): Promise<Blob> {
       ),
     })),
   )
-  const file = new Blob([JSON.stringify({ format: FORMAT, version: VERSION, evidences: packed })], {
-    type: 'application/json',
-  })
+  const { property, names } = labels
+  const content = { format: FORMAT, version: VERSION, labels: { property, names }, evidences: packed }
+  const file = new Blob([JSON.stringify(content)], { type: 'application/json' })
   if (file.size > MAX_PACKAGE_BYTES) throw new AppError('packageTooBig')
   return file
 }
@@ -136,8 +139,24 @@ async function readEvidence(value: unknown): Promise<Evidence> {
   return { kind: kind as EvidenceKind, salt, note, files: await Promise.all(files.map(readFile)) }
 }
 
+function readLabels(value: unknown): Labels {
+  if (!isRecord(value)) return { property: '', names: {} }
+  const names = isRecord(value.names) ? value.names : {}
+  return {
+    property: cleanLabel(value.property),
+    names: Object.fromEntries(
+      ROLES.map((role) => [role, cleanLabel(names[role])]).filter(([, name]) => name),
+    ),
+  }
+}
+
+interface Unpacked {
+  evidences: Evidence[]
+  labels: Labels
+}
+
 /** Checks the shape of a package. What it says is only trusted after its hash is compared. */
-export async function unpackEvidence(file: Blob): Promise<Evidence[]> {
+export async function unpackEvidence(file: Blob): Promise<Unpacked> {
   if (file.size > MAX_PACKAGE_BYTES) throw new AppError('packageTooBig')
   let content: unknown
   try {
@@ -149,34 +168,41 @@ export async function unpackEvidence(file: Blob): Promise<Evidence[]> {
     return invalid('format')
   }
   if (!isList(content.evidences, MAX_EVIDENCES)) return invalid('evidences')
-  return Promise.all(content.evidences.map(readEvidence))
+  return {
+    evidences: await Promise.all(content.evidences.map(readEvidence)),
+    labels: readLabels(content.labels),
+  }
 }
 
 /** Everything this browser has about the agreement, unless it was damaged. */
-export async function exportEvidence(agreement: Agreement): Promise<Blob | null> {
+export async function exportEvidence(agreement: Agreement, labels: Labels): Promise<Blob | null> {
   const found: Evidence[] = []
   for (const hash of onChainHashes(agreement)) {
     const evidence = await loadEvidence(hash)
     if (evidence && (await evidenceMatches(evidence, hash))) found.push(evidence)
   }
-  return found.length > 0 ? packEvidence(found) : null
+  return found.length > 0 ? packEvidence(found, labels) : null
 }
 
 export interface Imported {
   added: number
   /** Not registered in this agreement, or changed on the way. */
   refused: number
+  /** What the sender calls the home and the people, once something in the file proved genuine. */
+  labels: Labels | null
 }
 
 export async function importEvidence(agreement: Agreement, file: Blob): Promise<Imported> {
   const registered = new Set(onChainHashes(agreement).map(toHex))
-  const result: Imported = { added: 0, refused: 0 }
-  for (const evidence of await unpackEvidence(file)) {
+  const result: Imported = { added: 0, refused: 0, labels: null }
+  const { evidences, labels } = await unpackEvidence(file)
+  for (const evidence of evidences) {
     const hash = await hashEvidence(evidence)
     if (!registered.has(toHex(hash))) {
       result.refused++
       continue
     }
+    result.labels = labels
     // A good copy stays: the names in the package are not covered by the hash.
     const known = await loadEvidence(hash)
     if (known && (await evidenceMatches(known, hash))) continue

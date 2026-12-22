@@ -1,6 +1,6 @@
 # Working on this repository
 
-Caução Clara is a rental deposit escrow on Stellar testnet. Read [README.md](README.md) for what it does and what is simulated.
+Twindoor is a rental deposit escrow on Stellar testnet. Read [README.md](README.md) for what it does and what is simulated.
 
 ## Run
 
@@ -46,4 +46,5 @@ This deploys the three contracts, funds the yield reserve, regenerates the clien
 - No personal data or free text reaches the ledger. Only salted hashes do.
 - Amounts are `i128` with 7 decimals. Use `bigint` in TypeScript, never floating point.
 - The appointed third party is never called a mediator, arbitrator or judge in the interface.
-- Keep Portuguese and English texts in step, and do not reword the legal notice.
+- The interface is in English and says who holds the money, what happens next and what happens if nobody acts.
+- Do not reword the legal notice, and never present the test network or the simulated yield as real.
