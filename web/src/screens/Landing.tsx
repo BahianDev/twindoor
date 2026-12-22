@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { DepositBar } from '../components/DepositBar'
+import { Doors } from '../components/Doors'
 import { UNIT } from '../lib/money'
 
 const reais = (amount: number) => BigInt(amount) * UNIT
@@ -27,10 +29,11 @@ const STEPS = [
   },
 ] as const
 
+/** Each answer takes the colour of the side the money goes to. */
 const SILENCE = [
-  ['The landlord', 'the whole deposit can go back to the tenant.'],
-  ['The tenant', 'the requested deductions go to the third party. Silence never counts as agreeing.'],
-  ['The third party', 'the contested amount can go back to the tenant.'],
+  ['The landlord', 'tenant', 'The whole deposit can go back to the tenant.'],
+  ['The tenant', 'resolver', 'The requested deductions go to the third party. Silence never counts as agreeing.'],
+  ['The third party', 'tenant', 'The contested amount can go back to the tenant.'],
 ]
 
 const QUESTIONS = [
@@ -52,6 +55,30 @@ const QUESTIONS = [
   ],
 ]
 
+/** One bar for the three moments, so that choosing another one shows the money move. */
+function HowItWorks() {
+  const [chosen, setChosen] = useState(0)
+  const { split, state, label } = STEPS[chosen]
+  return (
+    <section className="how">
+      <h2>How it works</h2>
+      <div className="how-bar">
+        <DepositBar split={split} tenant="Tenant" landlord="Landlord" state={state} heldLabel={label} />
+      </div>
+      <ol>
+        {STEPS.map(({ title, text }, index) => (
+          <li key={title}>
+            <button type="button" aria-pressed={index === chosen} onClick={() => setChosen(index)}>
+              <strong>{title}</strong>
+              <span>{text}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
 /** Must not import anything that needs the network layer. */
 export function Landing() {
   return (
@@ -60,61 +87,33 @@ export function Landing() {
         <div className="hero-text">
           <h1>A rental deposit neither side holds alone</h1>
           <p className="lead">
-            It sits in an agreement you both share. At{' '}
-            <span className="nowrap">move-out</span> you settle what is owed, only a contested
-            amount waits for someone you both trust, and deadlines keep things moving.
+            It sits in an agreement you both share. At <span className="nowrap">move-out</span> you
+            settle what is owed, only a contested amount waits for someone you both trust, and
+            deadlines keep things moving.
           </p>
-          <div className="hero-routes">
-            <div className="routes">
+          <div className="routes">
             <a className="button button-primary" href="#/sample">
               Try a sample lease
             </a>
             <a className="button button-secondary" href="#/new">
               Start a lease
             </a>
-            </div>
-            <div className="routes routes-quiet">
+          </div>
+          <div className="routes routes-quiet">
             <a className="text-link" href="#/sample/move-out">
               Skip to a move-out dispute
             </a>
             <a className="text-link" href="#/join">
               I have an invitation
             </a>
-            </div>
           </div>
         </div>
-        <figure className="hero-bar">
-          <figcaption>Example: a deposit of R$ 4,500 at move-out</figcaption>
-          <DepositBar
-            split={{ tenant: reais(3000), held: reais(1000), landlord: reais(500) }}
-            tenant="Tenant"
-            landlord="Landlord"
-            state="open"
-            heldLabel="Contested"
-          />
-        </figure>
+        <Doors amount="R$ 4,500" />
       </section>
 
-      <section>
-        <h2>How it works</h2>
-        <ol className="how">
-          {STEPS.map(({ title, text, split, state, label }) => (
-            <li key={title}>
-              <h3>{title}</h3>
-              <DepositBar
-                split={split}
-                tenant="Tenant"
-                landlord="Landlord"
-                state={state}
-                heldLabel={label}
-              />
-              <p>{text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <HowItWorks />
 
-      <section className="columns">
+      <section className="silence">
         <div>
           <h2>If someone stops replying</h2>
           <p>
@@ -122,23 +121,18 @@ export function Landing() {
             along with one button.
           </p>
         </div>
-        <dl className="rows">
-          {SILENCE.map(([who, result]) => (
-            <div key={who}>
+        <dl>
+          {SILENCE.map(([who, side, result]) => (
+            <div key={who} className={`goes-to-${side}`}>
               <dt>{who} is silent</dt>
-              <dd>
-                {result.charAt(0).toUpperCase()}
-                {result.slice(1)}
-              </dd>
+              <dd>{result}</dd>
             </div>
           ))}
         </dl>
       </section>
 
-      <section className="columns">
-        <div>
-          <h2>How it is held</h2>
-        </div>
+      <section className="vault">
+        <h2>How it is held</h2>
         <div>
           <p>
             The deposit sits in a program on the Stellar network. Its rules are public, and the terms
@@ -156,7 +150,7 @@ export function Landing() {
         </div>
       </section>
 
-      <section>
+      <section className="questions">
         <h2>Questions</h2>
         <div className="folds">
           {QUESTIONS.map(([question, answer]) => (

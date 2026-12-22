@@ -31,29 +31,36 @@ export function DepositBar({
   extra?: ReactNode
 }) {
   const total = split.tenant + split.held + split.landlord
+  // Empty parts stay in the strip, so that money visibly moves from one to another.
   const parts = [
-    { key: 'tenant', label: start(tenant), mark: initialOf(tenant), value: split.tenant },
-    { key: state, label: heldLabel, mark: '', value: split.held },
-    { key: 'landlord', label: start(landlord), mark: initialOf(landlord), value: split.landlord },
-  ].filter(({ value }) => value > 0n)
+    { side: 'tenant', look: 'tenant', label: start(tenant), mark: initialOf(tenant), value: split.tenant },
+    { side: 'middle', look: state, label: heldLabel, mark: '', value: split.held },
+    { side: 'landlord', look: 'landlord', label: start(landlord), mark: initialOf(landlord), value: split.landlord },
+  ]
   const share = (value: bigint) => (total > 0n ? Number((value * 1000n) / total) : 0)
 
   return (
     <div className={small ? 'bar bar-small' : 'bar'}>
       <div className="bar-strip" aria-hidden="true">
-        {parts.map(({ key, mark, value }) => (
-          <span key={key} className={`part part-${key}`} style={{ flexGrow: share(value) }}>
+        {parts.map(({ side, look, mark, value }) => (
+          <span
+            key={side}
+            className={`part part-${look}${value > 0n ? '' : ' part-empty'}`}
+            style={{ flexGrow: share(value) }}
+          >
             {!small && <b>{mark}</b>}
           </span>
         ))}
       </div>
       {!small && (
         <ul className="bar-labels">
-          {parts.map(({ key, label, value }) => (
-            <li key={key} className={`label-${key}`} style={{ flexGrow: share(value) }}>
-              {label} <strong>{formatMoney(value)}</strong>
-            </li>
-          ))}
+          {parts
+            .filter(({ value }) => value > 0n)
+            .map(({ side, label, value }) => (
+              <li key={side} className={`label-${side}`} style={{ flexGrow: share(value) }}>
+                {label} <strong>{formatMoney(value)}</strong>
+              </li>
+            ))}
         </ul>
       )}
       {extra}

@@ -48,3 +48,9 @@ This deploys the three contracts, funds the yield reserve, regenerates the clien
 - The appointed third party is never called a mediator, arbitrator or judge in the interface.
 - The interface is in English and says who holds the money, what happens next and what happens if nobody acts.
 - Do not reword the legal notice, and never present the test network or the simulated yield as real.
+
+## Look
+
+- Two painted doors: blue is always the tenant, coral always the landlord, yellow the money held for both. Do not use these colours for anything else, buttons included.
+- Labels and pattern repeat what colour says. Text on coral and yellow is dark, never white.
+- Movement shows where money goes or that a step has arrived. It stops for people who ask for reduced motion.

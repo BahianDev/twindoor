@@ -275,7 +275,7 @@ function Acting({
   return (
     <div className="acting">
       <label htmlFor={id}>You are</label>
-      <select id={id} value={me} onChange={(event) => onSwitch(event.target.value as Role)}>
+      <select id={id} className={`as-${me}`} value={me} onChange={(event) => onSwitch(event.target.value as Role)}>
         {mine.map((role) => (
           <option key={role} value={role}>
             {label(role)}
@@ -302,7 +302,7 @@ function Money({
   const { landlord, tenant, resolver } = names
   if (status === Status.Created) {
     return (
-      <section className="money" aria-label="The deposit">
+      <section className="money money-unpaid" aria-label="The deposit">
         <p className="amount">
           <strong>{formatMoney(deposit)}</strong> to be paid by {tenant}
         </p>
