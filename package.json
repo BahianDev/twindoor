@@ -1,0 +1,11 @@
+{
+  "name": "caucao-clara",
+  "private": true,
+  "scripts": {
+    "start": "npm --prefix web install --no-audit --no-fund && npm --prefix web run dev -- --open",
+    "test": "npm --prefix web test"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
