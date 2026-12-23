@@ -34,6 +34,10 @@ export interface Draft {
 
 export const isEmpty = (draft: Draft) => draft.files.length === 0 && draft.note.trim() === ''
 
+/** As many as the person who receives them can open: a file with more is refused. */
+export const MAX_FILES = 30
+export const tooMany = ({ files }: { files: unknown[] }) => files.length > MAX_FILES
+
 /** Leaves room for the text encoding inside the 40 MB file people send each other. */
 const MAX_FILES_BYTES = 25 * 1024 * 1024
 export const tooBig = ({ files }: Draft) =>

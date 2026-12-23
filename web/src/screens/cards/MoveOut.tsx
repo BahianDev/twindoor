@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { draftKey, NO_EVIDENCE, register, replaceAt } from '../../app/forms'
+import { draftKey, filesProblem, NO_EVIDENCE, register, replaceAt } from '../../app/forms'
 import { useDraft, useEvidence } from '../../app/hooks'
 import { useSteps } from '../../app/steps'
 import { DepositBar } from '../../components/DepositBar'
@@ -9,7 +9,7 @@ import { Category } from '../../contracts/escrow'
 import { CATEGORIES, NEEDS } from '../../copy'
 import { chain } from '../../lib/chain'
 import { drawingFile } from '../../lib/drawings'
-import { isEmpty, tooBig, type Draft } from '../../lib/evidence'
+import { isEmpty, type Draft } from '../../lib/evidence'
 import { formatMoney, parseMoney, sum } from '../../lib/money'
 import { SAMPLE_DEDUCTIONS } from '../../lib/sample'
 import { Countdown, Totals, type CardProps } from './shared'
@@ -277,7 +277,7 @@ function DeductionForm({
   }
   const evidenceProblem = () => {
     if (isEmpty(evidence)) return NEEDS.evidence
-    return tooBig(evidence) ? NEEDS.tooBig : null
+    return filesProblem(evidence)
   }
   const problems = {
     category: category === null ? 'Choose a reason.' : null,

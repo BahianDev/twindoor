@@ -1,7 +1,7 @@
 import { StrKey } from '@stellar/stellar-sdk'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useApp } from '../app/context'
-import { focusFirstError } from '../app/forms'
+import { filesProblem, focusFirstError } from '../app/forms'
 import { useDraft, useTask } from '../app/hooks'
 import { useSteps } from '../app/steps'
 import { EvidenceBody, EvidencePicker } from '../components/Evidence'
@@ -17,7 +17,7 @@ import {
 import { NEEDS, ROLE_NAMES } from '../copy'
 import { loadAccounts, prepareAccounts } from '../lib/accounts'
 import { chain } from '../lib/chain'
-import { createEvidence, isEmpty, tooBig, type Draft } from '../lib/evidence'
+import { createEvidence, isEmpty, type Draft } from '../lib/evidence'
 import { saveEvidence } from '../lib/evidenceStore'
 import { formatDate, formatWindow } from '../lib/format'
 import { GUESTS, joinLink, parseReply, type Guest, type Invite } from '../lib/links'
@@ -172,7 +172,7 @@ function inviteProblems(draft: LeaseDraft): Problems {
 
 const photoProblems = ({ photos }: LeaseDraft): Problems => {
   if (isEmpty(photos)) return { photos: NEEDS.evidence }
-  return { photos: tooBig(photos) ? NEEDS.tooBig : null }
+  return { photos: filesProblem(photos) }
 }
 
 const PROBLEMS: Record<Step, (draft: LeaseDraft) => Problems> = {
@@ -184,9 +184,15 @@ const PROBLEMS: Record<Step, (draft: LeaseDraft) => Problems> = {
 }
 const isReady = (step: Step, draft: LeaseDraft) => !Object.values(PROBLEMS[step](draft)).some(Boolean)
 
+/** A reply link that was opened, and whether it still holds a complete account. */
+interface Arrival {
+  guest: Guest
+  whole: boolean
+}
+
 export function StartLease({ invite }: { invite: Invite }) {
   const [draft, update, discard] = useDraft<LeaseDraft>(scoped('new-lease'), EMPTY)
-  const [arrived, setArrived] = useState<Guest | null>(null)
+  const [arrived, setArrived] = useState<Arrival | null>(null)
   const loaded = draft !== null
 
   // A reply link opens the same form again, with that person's account filled in.
@@ -195,12 +201,16 @@ export function StartLease({ invite }: { invite: Invite }) {
     const guest = GUESTS.find((role) => invite[role])
     if (!guest || arrived) return
     // Runs once per link, when the saved form is there to receive it.
+    const reply = invite[guest] ?? ''
+    const whole = StrKey.isValidEd25519PublicKey(reply)
     // oxlint-disable-next-line react/set-state-in-effect
-    setArrived(guest)
+    setArrived({ guest, whole })
+    // A link cut short in a chat must not replace a good reply.
+    if (!whole) return
     const replied: LeaseDraft = {
       ...draft,
       where: { ...draft.where, [guest]: 'remote' },
-      replies: { ...draft.replies, [guest]: invite[guest] ?? '' },
+      replies: { ...draft.replies, [guest]: reply },
     }
     const missing = stepsOf(replied).find((step) => !isReady(step, replied))
     update({ ...replied, step: missing ?? 'invites' })
@@ -225,7 +235,7 @@ function Wizard({
   update,
   discard,
   arrived,
-}: Omit<StepProps, 'problems'> & { discard: () => void; arrived: Guest | null }) {
+}: Omit<StepProps, 'problems'> & { discard: () => void; arrived: Arrival | null }) {
   const form = useRef<HTMLFormElement>(null)
   const [tried, setTried] = useState(false)
   const steps = stepsOf(draft)
@@ -266,9 +276,15 @@ function Wizard({
       <p className="step-count">
         Step {position + 1} of {steps.length}
       </p>
-      {arrived && step !== 'review' && (
+      {arrived && !arrived.whole && (
+        <p className="notice notice-bad">
+          <strong>This reply link is incomplete.</strong> Ask{' '}
+          {draft.names[arrived.guest] || GUEST_NAMES[arrived.guest]} to send it again. Nothing was changed.
+        </p>
+      )}
+      {arrived?.whole && step !== 'review' && (
         <p className="notice notice-good">
-          <strong>{draft.names[arrived] || `The ${GUEST_NAMES[arrived].slice(4)}`} replied.</strong>{' '}
+          <strong>{start(draft.names[arrived.guest] || GUEST_NAMES[arrived.guest])} replied.</strong>{' '}
           {step === 'invites' ? 'Their reply is filled in below.' : 'Their reply is saved. Now complete the lease.'}
         </p>
       )}

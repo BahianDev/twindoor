@@ -5,8 +5,10 @@ import {
   evidenceMatches,
   hashBlob,
   hashEvidence,
+  MAX_FILES,
   MAX_NOTE,
   toHex,
+  tooMany,
   type Evidence,
   type EvidenceFile,
   type EvidenceKind,
@@ -28,7 +30,6 @@ const VERSION = 1
 export const MAX_PACKAGE_BYTES = 40 * 1024 * 1024
 /** Entry, notes, two exits, five claims, five answers and the rationale make 15. */
 const MAX_EVIDENCES = 15
-const MAX_FILES = 30
 const MAX_NAME = 200
 const GENERIC = 'application/octet-stream'
 /** Images are only ever shown through <img>, where an SVG cannot run anything. */
@@ -78,8 +79,7 @@ function safeName(name: string): string {
 
 export async function packEvidence(evidences: Evidence[], labels: Labels): Promise<Blob> {
   const size = evidences.flatMap(({ files }) => files).reduce((sum, { blob }) => sum + blob.size, 0)
-  const tooMany = evidences.some(({ files }) => files.length > MAX_FILES)
-  if (tooMany || size > MAX_PACKAGE_BYTES) throw new AppError('packageTooBig')
+  if (evidences.some(tooMany) || size > MAX_PACKAGE_BYTES) throw new AppError('packageTooBig')
 
   const packed: Packed[] = await Promise.all(
     evidences.map(async ({ kind, salt, note, files }) => ({

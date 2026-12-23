@@ -10,6 +10,9 @@ export type Route =
   | { screen: 'join'; invitation: Invitation | null }
   | { screen: 'agreement'; id: number }
 
+/** The contract counts agreements in 32 bits, so a larger number is a mistyped link. */
+const MAX_ID = 0xffff_ffff
+
 const PLAIN = { '': 'home', '#': 'home', '#/': 'home', '#/about': 'about', '#/legal': 'legal' } as const
 
 export function parseRoute(hash: string): Route {
@@ -19,7 +22,7 @@ export function parseRoute(hash: string): Route {
   if (path === '#/sample') return { screen: 'sample', ahead: false }
   if (path === '#/sample/move-out') return { screen: 'sample', ahead: true }
   const id = /^#\/agreement\/(\d{1,10})$/.exec(path)?.[1]
-  if (id) return { screen: 'agreement', id: Number(id) }
+  if (id && Number(id) <= MAX_ID) return { screen: 'agreement', id: Number(id) }
   return { screen: path in PLAIN ? PLAIN[path as keyof typeof PLAIN] : 'notFound' }
 }
 

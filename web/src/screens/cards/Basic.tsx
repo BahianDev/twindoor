@@ -1,14 +1,13 @@
 import { useState } from 'react'
-import { draftKey, NO_EVIDENCE, register } from '../../app/forms'
+import { draftKey, filesProblem, NO_EVIDENCE, register } from '../../app/forms'
 import { useDraft, useEvidence } from '../../app/hooks'
 import { Compare, EvidencePicker, MissingPhotos } from '../../components/Evidence'
 import { SendAgreement } from '../../components/Share'
 import { Button, ErrorNote, StepHeading, Submit } from '../../components/ui'
 import { Status, type Agreement } from '../../contracts/escrow'
-import { NEEDS } from '../../copy'
 import { topUp } from '../../lib/accounts'
 import { chain } from '../../lib/chain'
-import { isEmpty, tooBig } from '../../lib/evidence'
+import { isEmpty } from '../../lib/evidence'
 import { formatDate, formatDateTime } from '../../lib/format'
 import { formatMoney } from '../../lib/money'
 import { claimedIn, contestedIn, ifSilent, timeoutResult } from '../../lib/outcome'
@@ -41,7 +40,8 @@ export function Deposit({ id, agreement, now, signer, names, task, perform, onLa
   const blocked = () => {
     if (evidence === null) return `Add the move-in photos first. You agree to them by paying.`
     if (intact === false) return `The photos on this device were changed. Ask ${landlord} for the photo file.`
-    if (notes && tooBig(notes)) return NEEDS.tooBig
+    const problem = notes && filesProblem(notes)
+    if (problem) return problem
     return evidence && intact && notes ? null : 'Checking the photos…'
   }
 
@@ -282,7 +282,7 @@ export function MoveOutPhotos({ id, me, signer, task, perform }: CardProps) {
   // The card above shares the same task, so only the form that was sent says so.
   const [sent, setSent] = useState(false)
   if (!draft) return null
-  const blocked = tooBig(draft) ? NEEDS.tooBig : null
+  const blocked = filesProblem(draft)
   return (
     <details className="fold">
       <summary>Add your move-out photos (optional)</summary>

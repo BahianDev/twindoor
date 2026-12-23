@@ -1,15 +1,15 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { draftKey, NO_EVIDENCE, register, replaceAt } from '../../app/forms'
+import { draftKey, filesProblem, NO_EVIDENCE, register, replaceAt } from '../../app/forms'
 import { useDraft } from '../../app/hooks'
 import { useSteps } from '../../app/steps'
 import { DepositBar } from '../../components/DepositBar'
 import { Compare, EvidencePicker, MissingPhotos } from '../../components/Evidence'
 import { Button, Choices, MoneyField, StepHeading, Submit } from '../../components/ui'
 import { Category, type Item } from '../../contracts/escrow'
-import { CATEGORIES, NEEDS } from '../../copy'
+import { CATEGORIES } from '../../copy'
 import { chain } from '../../lib/chain'
 import { drawingFile } from '../../lib/drawings'
-import { isEmpty, tooBig, type Draft } from '../../lib/evidence'
+import { isEmpty, type Draft } from '../../lib/evidence'
 import { formatMoney, parseMoney, sum } from '../../lib/money'
 import { start, type Names } from '../../lib/parties'
 import { SAMPLE_OBJECTION } from '../../lib/sample'
@@ -176,7 +176,7 @@ function ItemReply({
   const { choice, amount, evidence } = reply
   const claimed = formatMoney(item.claimed)
   const accepted = acceptedBy(reply, item)
-  const large = tooBig(evidence) ? NEEDS.tooBig : null
+  const large = filesProblem(evidence)
 
   return (
     <form

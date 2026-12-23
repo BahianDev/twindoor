@@ -24,6 +24,7 @@ export const NEEDS = {
   positive: 'Enter an amount above zero.',
   evidence: 'Add a photo or write a note.',
   tooBig: 'These files are too large to send together. Keep them under 25 MB.',
+  tooMany: 'At most 30 photos fit here. Remove some of them.',
 }
 
 export const ERRORS: Record<ErrorCode, string> = {

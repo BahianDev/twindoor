@@ -1,5 +1,6 @@
 import type { ChangeEvent } from 'react'
-import { createEvidence, type Draft, type EvidenceKind } from '../lib/evidence'
+import { NEEDS } from '../copy'
+import { createEvidence, tooBig, tooMany, type Draft, type EvidenceKind } from '../lib/evidence'
 import { saveEvidence } from '../lib/evidenceStore'
 import { scoped } from '../lib/storage'
 
@@ -18,6 +19,12 @@ export function focusFirstError(form: HTMLElement | null) {
 }
 
 export const NO_EVIDENCE: Draft = { files: [], note: '' }
+
+/** Caught here, because once recorded these files could never be sent to anyone. */
+export function filesProblem(draft: Draft): string | null {
+  if (tooMany(draft)) return NEEDS.tooMany
+  return tooBig(draft) ? NEEDS.tooBig : null
+}
 
 export const draftKey = (id: number, form: string) => scoped(`${id}:${form}`)
 
