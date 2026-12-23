@@ -789,7 +789,7 @@ p.notice {
 .bar-strip {
   display: flex;
   gap: 5px;
-  height: 60px;
+  height: 36px;
   animation: unroll 900ms var(--ease) both;
 }
 @keyframes unroll {
@@ -804,19 +804,29 @@ p.notice {
   display: flex;
   align-items: center;
   flex-basis: 0;
-  min-width: 34px;
+  min-width: 14px;
   overflow: hidden;
-  border-radius: 14px;
-  font: 700 1.0625rem/1 var(--display);
+  border-radius: 10px;
   transition:
     flex-grow 800ms var(--ease),
     min-width 800ms var(--ease),
     margin 800ms var(--ease),
     background-color 400ms;
 }
-/* Not padding on the part itself, which would make its width say something else. */
-.part b {
-  margin: 0 14px;
+/* All of it went to one person: the bar itself says who and how much. */
+.bar-whole {
+  height: 60px;
+}
+.bar-whole .part:not(.part-empty) {
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 20px;
+  border-radius: 16px;
+  font-weight: 600;
+}
+.bar-whole strong {
+  font: 700 1.375rem/1 var(--display);
+  font-variant-numeric: tabular-nums;
 }
 .bar-small .part {
   min-width: 10px;
@@ -835,7 +845,6 @@ p.notice {
   color: var(--on-tenant);
 }
 .part-landlord {
-  justify-content: flex-end;
   background: var(--landlord);
   color: var(--on-landlord);
 }
@@ -860,6 +869,17 @@ p.notice {
 .bar-labels li {
   flex: 0 0 0;
   min-width: max-content;
+}
+.key {
+  display: inline-block;
+  width: 11px;
+  height: 14px;
+  margin-right: 6px;
+  border-radius: 6px 6px 2px 2px;
+  vertical-align: -2px;
+}
+.key.part-open {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 .bar-labels strong {
   display: block;
@@ -2075,8 +2095,11 @@ details[open] > summary::after {
   .receipt-record a::after {
     content: ' (' attr(href) ')';
   }
-  .bar-strip {
+  .bar-strip:not(.bar-whole) {
     height: 28px;
+  }
+  .bar-strip,
+  .key {
     print-color-adjust: exact;
   }
 }
@@ -2091,6 +2114,7 @@ details[open] > summary::after {
 }
 @media (forced-colors: active) {
   .part,
+  .key,
   .earnings-strip,
   .initial,
   .mark,

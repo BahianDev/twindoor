@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { formatMoney } from '../lib/money'
-import { initialOf, start } from '../lib/parties'
+import { start } from '../lib/parties'
 
 export interface Split {
   tenant: bigint
@@ -11,7 +11,8 @@ export interface Split {
 
 /**
  * The deposit as one bar with two sides: the tenant's always on the left, the
- * landlord's always on the right. Labels and pattern say what colour says.
+ * landlord's always on the right. Labels and pattern say what colour says. When
+ * one person gets all of it there is nothing to compare, so the bar says who.
  */
 export function DepositBar({
   split,
@@ -33,31 +34,37 @@ export function DepositBar({
   const total = split.tenant + split.held + split.landlord
   // Empty parts stay in the strip, so that money visibly moves from one to another.
   const parts = [
-    { side: 'tenant', look: 'tenant', label: start(tenant), mark: initialOf(tenant), value: split.tenant },
-    { side: 'middle', look: state, label: heldLabel, mark: '', value: split.held },
-    { side: 'landlord', look: 'landlord', label: start(landlord), mark: initialOf(landlord), value: split.landlord },
+    { side: 'tenant', look: 'tenant', label: start(tenant), value: split.tenant },
+    { side: 'middle', look: state, label: heldLabel, value: split.held },
+    { side: 'landlord', look: 'landlord', label: start(landlord), value: split.landlord },
   ]
+  const whole = small ? undefined : parts.find(({ side, value }) => side !== 'middle' && value > 0n && value === total)
   const share = (value: bigint) => (total > 0n ? Number((value * 1000n) / total) : 0)
 
   return (
     <div className={small ? 'bar bar-small' : 'bar'}>
-      <div className="bar-strip" aria-hidden="true">
-        {parts.map(({ side, look, mark, value }) => (
+      <div className={whole ? 'bar-strip bar-whole' : 'bar-strip'} aria-hidden={!whole}>
+        {parts.map(({ side, look, label, value }) => (
           <span
             key={side}
             className={`part part-${look}${value > 0n ? '' : ' part-empty'}`}
             style={{ flexGrow: share(value) }}
           >
-            {!small && <b>{mark}</b>}
+            {whole?.side === side && (
+              <>
+                {label} <strong>{formatMoney(value)}</strong>
+              </>
+            )}
           </span>
         ))}
       </div>
-      {!small && (
+      {!small && !whole && (
         <ul className="bar-labels">
           {parts
             .filter(({ value }) => value > 0n)
-            .map(({ side, label, value }) => (
+            .map(({ side, look, label, value }) => (
               <li key={side} className={`label-${side}`} style={{ flexGrow: share(value) }}>
+                <span className={`key part-${look}`} aria-hidden="true" />
                 {label} <strong>{formatMoney(value)}</strong>
               </li>
             ))}
