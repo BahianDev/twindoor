@@ -105,7 +105,15 @@ const DRAWINGS: Record<Drawing, string> = {
   'tap-out': kitchen(LEVER_OFF, LEAK),
 }
 
+const svgOf = (drawing: Drawing) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" width="960" height="720">${DRAWINGS[drawing]}</svg>`.replace(
+    /\n/g,
+    '',
+  )
+
 export function drawingFile(drawing: Drawing): File {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" width="960" height="720">${DRAWINGS[drawing]}</svg>`
-  return new File([svg.replace(/\n/g, '')], FILE_NAMES[drawing], { type: 'image/svg+xml' })
+  return new File([svgOf(drawing)], FILE_NAMES[drawing], { type: 'image/svg+xml' })
 }
+
+export const drawingUrl = (drawing: Drawing) =>
+  `data:image/svg+xml,${encodeURIComponent(svgOf(drawing))}`

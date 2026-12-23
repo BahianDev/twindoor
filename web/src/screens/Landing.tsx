@@ -1,33 +1,60 @@
-import { useState } from 'react'
-import { DepositBar } from '../components/DepositBar'
+import type { ReactNode } from 'react'
 import { Doors } from '../components/Doors'
-import { UNIT } from '../lib/money'
+import { drawingUrl } from '../lib/drawings'
 
-const reais = (amount: number) => BigInt(amount) * UNIT
-
-const STEPS = [
+/** One example all the way through: 4,500 = 3,000 returned + 1,200 + 300 requested = 3,700 + 800. */
+const STEPS: { title: string; text: string; scene: ReactNode }[] = [
   {
     title: 'Moving in',
     text: 'Both sides see the same move-in photos and terms. The tenant pays the deposit into the agreement, not to the landlord.',
-    split: { tenant: 0n, held: reais(4500), landlord: 0n },
-    state: 'held',
-    label: 'Held for both',
+    scene: (
+      <div className="scene scene-in">
+        <div className="snapshot">
+          <img src={drawingUrl('room-in')} alt="" />
+          <span>Move-in photos</span>
+        </div>
+        <p className="pill pill-ink">
+          <strong>R$ 4,500</strong> held for both
+        </p>
+      </div>
+    ),
   },
   {
     title: 'Moving out',
     text: 'The landlord returns everything or lists each deduction with its evidence. Whatever is not requested goes back to the tenant right away.',
-    split: { tenant: reais(3000), held: reais(1500), landlord: 0n },
-    state: 'open',
-    label: 'Requested',
+    scene: (
+      <div className="scene scene-out">
+        <ul className="requests">
+          <li>
+            <img src={drawingUrl('room-out')} alt="" />
+            Painting <strong>R$ 1,200</strong>
+          </li>
+          <li>
+            <img src={drawingUrl('tap-out')} alt="" />
+            Broken tap <strong>R$ 300</strong>
+          </li>
+        </ul>
+        <p className="pill pill-tenant">
+          <strong>R$ 3,000</strong> back to the tenant
+        </p>
+      </div>
+    ),
   },
   {
     title: 'Settling',
     text: 'The tenant accepts all, part or none of each deduction. Only what is left goes to the third party both accepted.',
-    split: { tenant: reais(3700), held: 0n, landlord: reais(800) },
-    state: 'held',
-    label: '',
+    scene: (
+      <div className="scene scene-settled">
+        <p className="share share-tenant" style={{ flexGrow: 3700 }}>
+          Tenant <strong>R$ 3,700</strong>
+        </p>
+        <p className="share share-landlord" style={{ flexGrow: 800 }}>
+          Landlord <strong>R$ 800</strong>
+        </p>
+      </div>
+    ),
   },
-] as const
+]
 
 /** Each answer takes the colour of the side the money goes to. */
 const SILENCE = [
@@ -54,30 +81,6 @@ const QUESTIONS = [
     'Your account and your photos are kept in the browser you used. Clearing its data removes both, so keep a copy of the photo file you sent.',
   ],
 ]
-
-/** One bar for the three moments, so that choosing another one shows the money move. */
-function HowItWorks() {
-  const [chosen, setChosen] = useState(0)
-  const { split, state, label } = STEPS[chosen]
-  return (
-    <section className="how">
-      <h2>How it works</h2>
-      <div className="how-bar">
-        <DepositBar split={split} tenant="Tenant" landlord="Landlord" state={state} heldLabel={label} />
-      </div>
-      <ol>
-        {STEPS.map(({ title, text }, index) => (
-          <li key={title}>
-            <button type="button" aria-pressed={index === chosen} onClick={() => setChosen(index)}>
-              <strong>{title}</strong>
-              <span>{text}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-    </section>
-  )
-}
 
 /** Must not import anything that needs the network layer. */
 export function Landing() {
@@ -111,7 +114,18 @@ export function Landing() {
         <Doors amount="R$ 4,500" />
       </section>
 
-      <HowItWorks />
+      <section className="how">
+        <h2>How it works</h2>
+        <ol>
+          {STEPS.map(({ title, text, scene }) => (
+            <li key={title}>
+              {scene}
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
 
       <section className="silence">
         <div>
