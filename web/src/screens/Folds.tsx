@@ -177,7 +177,7 @@ function Proof({ title, hash }: Shown) {
         {checked &&
           (checked.name
             ? `This is the same file that was recorded (${checked.name}).`
-            : 'This file is different from the recorded ones.')}
+            : 'This file is different from the recorded ones. Large photos are recorded as smaller copies, so their originals differ too.')}
       </p>
     </section>
   )

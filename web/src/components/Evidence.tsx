@@ -4,6 +4,7 @@ import { useEvidence, useMissing, useTask } from '../app/hooks'
 import type { Agreement } from '../contracts/escrow'
 import { MAX_NOTE, type Draft, type Evidence } from '../lib/evidence'
 import { importEvidence, onChainHashes, type Imported } from '../lib/evidencePackage'
+import { shrinkPhotos } from '../lib/shrink'
 import { labelsOf, saveLabels } from '../lib/storage'
 import { Button, ErrorNote } from './ui'
 
@@ -24,6 +25,42 @@ function Photo({ blob, name }: { blob: Blob; name: string }) {
   if (!url) return <span className="doc">{name}</span>
   // Some browsers cannot show the format, such as HEIC outside Safari.
   return <img src={url} alt={name} onError={() => setUrl(null)} />
+}
+
+/**
+ * Adds files to a draft, large photos as smaller copies. That takes a moment, so
+ * the form around it cannot be sent before they are all in.
+ */
+function useAddFiles(draft: Draft, onChange: (draft: Draft) => void) {
+  const latest = useRef({ draft, onChange })
+  useEffect(() => {
+    latest.current = { draft, onChange }
+  })
+  const [preparing, setPreparing] = useState(0)
+  const [reduced, setReduced] = useState(false)
+  const picker = useRef<HTMLFieldSetElement>(null)
+
+  useEffect(() => {
+    const form = picker.current?.closest('form')
+    if (!preparing || !form) return
+    const hold = (event: Event) => {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    form.addEventListener('submit', hold)
+    return () => form.removeEventListener('submit', hold)
+  }, [preparing])
+
+  const add = async (files: File[]) => {
+    setPreparing((count) => count + files.length)
+    const ready = await shrinkPhotos(files)
+    // Read again: the note may have changed in the meantime.
+    const now = latest.current
+    now.onChange({ ...now.draft, files: [...now.draft.files, ...ready] })
+    setPreparing((count) => count - files.length)
+    if (ready.some((file, index) => file !== files[index])) setReduced(true)
+  }
+  return { add, preparing, reduced, picker }
 }
 
 export function EvidencePicker({
@@ -48,9 +85,9 @@ export function EvidencePicker({
   const spare = reuse.filter(
     (file) => !draft.files.some(({ name, size }) => name === file.name && size === file.size),
   )
-  const add = (files: File[]) => onChange({ ...draft, files: [...draft.files, ...files] })
+  const { add, preparing, reduced, picker } = useAddFiles(draft, onChange)
   return (
-    <fieldset className="picker" aria-describedby={`${id}-error`}>
+    <fieldset ref={picker} className="picker" aria-describedby={`${id}-error`}>
       <legend>{label}</legend>
       {hint && <p className="hint">{hint}</p>}
       {draft.files.length > 0 && (
@@ -79,12 +116,19 @@ export function EvidencePicker({
           accept="image/*,application/pdf"
           className="visually-hidden"
           data-invalid={Boolean(error)}
-          onChange={(event) => add(takeFiles(event))}
+          disabled={preparing > 0}
+          onChange={(event) => void add(takeFiles(event))}
         />
         {draft.files.length > 0 ? 'Add more photos' : 'Add photos'}
       </label>
+      <p className="hint" role="status">
+        {preparing > 0 && `Preparing ${preparing === 1 ? 'your photo' : `${preparing} photos`}…`}
+        {preparing === 0 &&
+          reduced &&
+          'Large photos are recorded as smaller copies, without the place and date saved in them. Keep your originals.'}
+      </p>
       {spare.length > 0 && (
-        <Button variant="quiet" onClick={() => add(spare)}>
+        <Button variant="quiet" onClick={() => void add(spare)}>
           {spare.length === 1 ? 'Use my move-out photo' : `Use my ${spare.length} move-out photos`}
         </Button>
       )}

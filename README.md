@@ -120,6 +120,7 @@ Contracts need Rust 1.91 or newer, the `wasm32v1-none` target and Stellar CLI 30
 - **The clock is accelerated.** One real second counts as one day of yield, up to 365 days per deposit.
 - **tBRL has no value.** It stands in for a Brazilian real stablecoin; anyone can mint it. We have not confirmed one ready for production on Stellar.
 - **Test accounts instead of wallets.** The throwaway test keys are kept in `localStorage`, and there is no wallet connection.
+- **Large photos are recorded as smaller copies.** Above 500 KB, a photo is reduced to 1600 pixels on its long side in the browser, which also drops its location and date metadata. The recorded hash is of that copy, not of the original.
 - **Evidence moves by hand.** Files stay in the browser that added them until someone sends the photo file, through whatever channel they choose. The sample photos are drawings, and its people are fictional.
 - **The history lists only transactions sent from that browser.** The explorer link shows all of them.
 - **The third party is one person** suggested by the landlord and accepted by the tenant. They cannot be replaced, and collusion is a real risk.
